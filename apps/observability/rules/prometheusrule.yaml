@@ -152,6 +152,24 @@ spec:
           annotations:
             summary: "OpenViking scrape is down (10m)"
             description: "Prometheus cannot scrape openviking /metrics. Check `kubectl -n ai get pods`, https://openviking.home.jg-a.com/health and `kubectl -n ai logs deploy/openviking`; if the app is healthy but /metrics 404s, metrics are disabled in ov.conf (server.observability.metrics.enabled - 2026-10-21 H2 lesson)."
+        - alert: HermesOOMKilled
+          # 2026-11-30: the gateway multiplexes every profile in ONE
+          # process; a single OOM kill takes down all in-flight sessions
+          # mid-run (4x in Nov 2026: Nov 8 x2, Nov 9, Nov 22 - research
+          # delegation turns). k3s restarts the pod silently, so without
+          # this rule a kill is only visible as a stale reply + RESTARTS
+          # counter tick. Warning, not critical: the pod self-heals in
+          # ~1 min and the runbook is operations.md "AI ops"; the metric
+          # holds the LAST termination reason of the CURRENT container,
+          # so it fires once per kill and clears on the next clean
+          # restart.
+          expr: kube_pod_container_status_last_terminated_reason{namespace="ai", container="hermes", reason="OOMKilled"} == 1
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "hermes pod was OOMKilled"
+            description: "The hermes container hit its memory limit and was killed (k3s restarted it automatically). Check `kubectl -n ai top pod`, whether a single long session is ballooning (compression.checkpoint_required must stay false with the openviking provider - 2026-11-30 lesson), and `kubectl -n ai logs deploy/hermes` for what was running at the kill time."
         - alert: JoplinExportFailingStreak
           # 2026-10-26 lesson: a single failed joplin-export tick is
           # TRANSIENT (that day: a registry.npmjs tarball 404 during the

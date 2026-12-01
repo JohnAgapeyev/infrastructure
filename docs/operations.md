@@ -830,12 +830,17 @@ Workflow (no repo changes; all on-box via kubectl exec):
    profile's API_SERVER_KEY; with no key in its .env the prefix fails
    closed.
 
-Current profiles: `default` (daily driver, every Hermes room, GLM
-flash) and `research` (deep-research persona: anthropic/claude-opus-5.5
-pinned, agent.reasoning_effort high, recall_scope shared so follow-ups
-carry context, kanban-routable via its description, Matrix bot
-`@hermes-research`). Reach research with `hermes -p research chat`,
-its Matrix handle, or the dashboard.
+Current profiles: `default` (daily driver, every Hermes room,
+`z-ai/glm-5.3-flash`), `research` (deep-research persona:
+**`moonshotai/kimi-k3.1-pro` pinned** since ~2026-11 - the PLAN's
+original anthropic/claude-opus-5.5 pin was changed on-box; agent
+reasoning effort high, recall_scope shared so follow-ups carry
+context, kanban-routable via its description, Matrix bot
+`@hermes-research`; delegation subagents make its turns the heaviest
+workload on the node - the 2026-11-22 OOM was a research turn) and
+`intimate` (companion persona, `z-ai/glm-5.3-flash`, created
+out-of-band ~2026-11 - not documented in PLAN.md). Reach research with
+`hermes -p research chat`, its Matrix handle, or the dashboard.
 
 Repo-backed skills (brain-save, fact-share) deploy on-box:
 `kubectl cp apps/ai/hermes-skills/<skill>/ deploy/hermes:/opt/data/skills/`
@@ -1257,6 +1262,72 @@ files) never changed; the state dirs and B2 backups were never touched:
   Also: single failed joplin ticks no longer page (KubeJobFailed
   null-route in kube-prometheus-stack values.yaml, 2026-10-28) -
   JoplinExportFailingStreak (>=2 in the ttl window) is the real signal.
+- hermes compression fail-closed -> OOM at 2Gi (2026-11-30 diagnosis):
+  `compression.checkpoint_required: true` was set in ALL THREE profile
+  configs while the active memory provider (openviking) does NOT
+  implement checkpoint API v2 - every session logged "Compress will
+  fail closed", so long analysis transcripts NEVER shrank. The
+  multiplexed gateway OOMKilled at the 2Gi limit 4x in Nov (Nov 8 x2,
+  Nov 9, Nov 22 - the last confirmed exit 137 mid-run on a
+  research-profile steakhouse-search turn + delegation subagent, 133
+  tool calls in ~7 min; working set rides 1.3-1.8GiB routinely).
+  Fixes (both applied 2026-11-30): `hermes config set
+  compression.checkpoint_required false` on default/research/intimate
+  (the warning's own recovery instruction; upstream default IS false -
+  only arm it with a checkpoint-capable provider) + deployment limit
+  2Gi -> 4Gi (openclaw precedent). New HermesOOMKilled rule pages on
+  the gauge `kube_pod_container_status_last_terminated_reason
+  {reason="OOMKilled"}` so a silent k3s self-heal is at least seen.
+- joplin-export ov-leg lock contention (2026-11-30 diagnosis): the
+  2026-11-19/20 BackoffLimitExceeded x3 streak (three consecutive
+  ticks, 6 attempts - the JoplinExportFailingStreak page) was
+  `openviking.storage.errors.LockAcquisitionError: lock acquire timed
+  out after 0ms` server-side: the previous tick's add_resource
+  ingestion was still embedding (OpenRouter qwen3-embedding-8b
+  batches observed at 4-27s/call) and the next tick's tree-lock
+  acquire is NON-BLOCKING. run.sh now retries the upsert 3x/60s apart
+  (lock collisions are transient by nature); only a systematically
+  broken target still fails the job. The joplin CLI sync itself was
+  clean the whole window - the sync and the ov leg fail separately.
+- /srv free-space drop Nov 21-30 (2026-11-30 diagnosis): 1.06TB ->
+  106GB in 9 days; ~half was new media imports (normal), ~half was
+  "deleted" media PARKED in the two recycle bins (Radarr/Sonarr
+  `.recycle` 319GB + qbit-manage `.qbm-recycle` 185GB, both 14-day
+  retention - ~400GB of it sole-copy). Both bins purged 2026-11-30
+  (445GB freed, 107G -> 551G avail; .qbm-recycle needed the
+  qbittorrent pod - it is qbittorrent:media WITHOUT group write,
+  `.recycle` is setgid media). Retention lowered to 3 days both sides
+  (arr recycleBinCleanupDays via API + qbm empty_after_x_days in
+  apps/media/qbit-manage/configmap.yaml). Still reclaimable if ever
+  needed: /srv/misc/windows_nvme_backup (634GB, Dec 2022) and the
+  ext4 root reserve (df shows ~0.9TB missing = the default 5% - on a
+  single-user media array `sudo tune2fs -m 0.5 /dev/mapper/NasVG-data`
+  would hand most of that back; unverified, needs sudo).
+- viking_read identical-call-streak halt + recall timeouts (2026-11-30
+  diagnosis): the 2026-12-01 "viking_read hit an identical call streak
+  limit" event (intimate profile, glm-5.3-flash) was the TOOL GUARDRAIL
+  working as designed - the model sent `viking_read {"level":
+  "overview"}` (missing the required uri) 5x identically and the halt
+  stopped it; the plugin/wiring was healthy the whole time. The real
+  OpenViking problem is EMBEDDING LATENCY: ov.conf's dense embeddings
+  ride OpenRouter qwen/qwen3-embedding-8b, which spikes to 4-27s/call;
+  hermes's automatic recall has a 4s budget, so Nov 23-24 recall
+  timed out 13x ("no query context injected") and models then reach
+  for viking_read manually, sometimes hallucinating URIs (Nov 24:
+  NOT_FOUND on a guessed path). Same latency is what held the
+  ingestion lock (lesson above) - one bottleneck, three symptoms. If
+  recall gaps bother: pick a faster OpenRouter embedding model (ov.conf
+  + `ov reindex` - the index is dimension-pinned) or raise the
+  provider's recall budget. NOT a bug: the guardrail, k3s OOM
+  restarts, DeadlineExceeded ticks during import storms (self-heal,
+  Forbid skips a tick), and the arr/qbm recycle lifecycle.
+- joplin CLI log growth (2026-11-30): profile/log.txt was 156MB after
+  ~6 weeks (~3.5MB/day, never rotated upstream) and was syncing to B2
+  nightly. run.sh now rotates it (keep last 10MB past 50MB - it is
+  diagnosis gold, see the sync-error lesson above) and
+  rclone-backup-dropin.conf excludes it (copy the drop-in to
+  /etc/systemd/system/rclone-backup.service.d/override.conf to take
+  effect - the host file does not update itself).
 - k3s netpol + Traefik paths (AI phase, 2026-10-18 - THE big one): an
   egress allow for traffic dialed to `*.home.jg-a.com` must include
   Traefik's CONTAINER ports - the k3s traefik chart maps svc 443 ->

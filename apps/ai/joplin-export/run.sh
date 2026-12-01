@@ -41,6 +41,21 @@ OV_CLI_VERSION="0.4.23"
 # 0. clean any stale temp export from an interrupted previous run
 rm -rf /work/state/.export.* || true
 
+# 0b. bound the Joplin CLI's own profile log (2026-11-30 diagnosis: 156MB
+#     after 6 weeks, ~3.5MB/day, never rotated on its own - and it was
+#     syncing to B2 nightly before the exclude landed). The CLI appends
+#     to it on every run, but only holds the file open DURING a run, so
+#     rotating here (before the CLI starts) is safe. Keep the last 10MB
+#     when it passes 50MB - operations.md treats this log as diagnosis
+#     gold ("connection errors do NOT fail the sync" lives here), so
+#     rotate, never truncate blind.
+JOPLIN_LOG="$JOPLIN_PROFILE/log.txt"
+if [ -f "$JOPLIN_LOG" ] && [ "$(stat -c%s "$JOPLIN_LOG")" -gt 52428800 ]; then
+  tail -c 10485760 "$JOPLIN_LOG" > "$JOPLIN_LOG.rot" \
+    && mv "$JOPLIN_LOG.rot" "$JOPLIN_LOG"
+  echo "joplin-export: rotated $JOPLIN_LOG (kept last 10MB)"
+fi
+
 # 1. install pinned CLIs into the persistent npm prefix - ONLY when the
 #    pinned versions are not already installed there. Steady-state runs
 #    must NOT depend on registry.npmjs.org: 2026-10-26 lesson, a transient
@@ -108,4 +123,27 @@ rm -rf "$TMP"
 #    --watch-interval here: watch_interval <= 0 with an explicit `to` can
 #    pause/409 against watch ownership rules; there is no watch on this
 #    target and we want none (the job IS the cadence).
-ov add-resource "$JOPLIN_EXPORT_DIR" --to viking://resources/joplin
+#
+#    BOUNDED RETRY (2026-11-30 lesson): the server's add_resource acquires
+#    the target tree lock NON-BLOCKING ("lock acquire timed out after
+#    0ms" - openviking.storage.errors.LockAcquisitionError). When the
+#    PREVIOUS tick's ingestion is still running (OpenRouter embedding
+#    batches were observed at 4-27s/call), the next */5 tick's upsert
+#    fails instantly, the job's single backoff hits the same lock, and
+#    three consecutive ticks burned BackoffLimitExceeded (2026-11-19/20,
+#    JoplinExportFailingStreak paged ~23h). A lock collision is TRANSIENT
+#    by nature - the ingestion always finishes and releases - so retry
+#    instead of failing the job: 3 attempts, 60s apart (worst case +120s,
+#    well inside the 600s deadline; steady runs are ~10s). Only a
+#    systematically broken target still fails loudly, which is exactly
+#    what JoplinExportFailingStreak exists to catch.
+upsert_attempts=3
+until ov add-resource "$JOPLIN_EXPORT_DIR" --to viking://resources/joplin; do
+  upsert_attempts=$((upsert_attempts - 1))
+  if [ "$upsert_attempts" -le 0 ]; then
+    echo "joplin-export: ov add-resource failed after 3 attempts - failing the job (JoplinExportFailingStreak will catch systematic breakage)" >&2
+    exit 1
+  fi
+  echo "joplin-export: ov add-resource failed (likely ingestion lock contention or a transient server error) - retrying in 60s, $upsert_attempts attempt(s) left"
+  sleep 60
+done

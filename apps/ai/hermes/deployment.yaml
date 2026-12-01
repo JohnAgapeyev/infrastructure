@@ -100,7 +100,18 @@ spec:
             periodSeconds: 30
           resources:
             requests: { cpu: 500m, memory: 1Gi }
-            limits: { memory: 2Gi }
+            # 4Gi, not the original 2Gi (2026-11-30 diagnosis): the
+            # multiplexed gateway OOMKilled at 2Gi on deep-research turns
+            # 4x in Nov (Nov 8 x2, Nov 9, Nov 22 - the last confirmed
+            # exit 137 mid-run on a research-profile session + delegation
+            # subagent, 133 tool calls in ~7 min; working set routinely
+            # rides 1.3-1.8GiB). Primary cause was ALSO fixed the same
+            # day: compression.checkpoint_required: true in all three
+            # profile configs made context compression FAIL CLOSED with
+            # the openviking provider (no checkpoint API v2) - long
+            # analysis transcripts never shrank. Both fixes together;
+            # the openclaw 2->4Gi precedent (same node headroom).
+            limits: { memory: 4Gi }
           volumeMounts:
             - { name: data, mountPath: /opt/data }
       volumes:

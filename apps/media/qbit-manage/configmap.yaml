@@ -131,7 +131,15 @@ data:
 
     recyclebin:
       enabled: True
-      empty_after_x_days: 14   # matches the *arr recycle bin window
+      # 3 days, not 14 (2026-11-30): on a 22T array that runs at ~98-100%
+      # full, a 14-day window parked 185GB of share-limit-GC'd content -
+      # half of the ~950GB free-space drop Nov 21-30 was "deleted" media
+      # sitting in this bin + the *arr .recycle (both purged 2026-11-30,
+      # 445GB freed). 3 days still covers an accidental-delete undo while
+      # bounding the parking to ~1-2 waves of GC. Match whatever the *arr
+      # recycleBinCleanupDays is set to (Radarr/Sonarr were moved to 3 the
+      # same day).
+      empty_after_x_days: 3
       save_torrents: True      # keep .torrent/.fastresume copies for re-add
       split_by_category: False
 
