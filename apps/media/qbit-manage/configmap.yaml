@@ -86,13 +86,29 @@ data:
     # season pack whose biggest episode is unlinked gets tagged noHL even
     # if other episodes are still linked (coarser than per-file; the
     # qbit-cleanup.sh report covers the difference).
+    # IPTorrents protection (2026-12-04, after two H&R warnings): IPT is
+    # ratio/seed-time tracked and the indexer is disabled in Prowlarr, so
+    # existing IPT torrents must seed FOREVER and may only be removed by
+    # explicit owner action. Every IPT torrent carries the qb tag
+    # `IPTorrents` (IPT announce URLs rotate through mirror domains
+    # - localhost.stackoverflow.tech / ssl.empirehost.me /
+    # routing.bgp.technology - never "iptorrents", so tagging is manual/
+    # API-driven). exclude_tags keeps qbm from EVER noHL-tagging them,
+    # which also keeps them out of the noHL share-limits cleanup group;
+    # they fall through to the default group (no limits, seed forever).
     nohardlinks:
       Movies:
         ignore_root_dir: true
+        exclude_tags:
+          - IPTorrents
       TV:
         ignore_root_dir: true
+        exclude_tags:
+          - IPTorrents
       anime-sonarr:
         ignore_root_dir: true
+        exclude_tags:
+          - IPTorrents
 
     share_limits:
       # noHL = payload not in any library. Semantics: seed at least 14d

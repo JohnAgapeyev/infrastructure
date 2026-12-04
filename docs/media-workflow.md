@@ -175,6 +175,35 @@ edits are reverted by the next sync unless declared there); owner
 deviations (x265 not penalised, Anime Dual Audio +1000 / Uncensored +500,
 Remux Tier 01/02 +1900/+1850 on Anime Remux (Special)) unchanged.
 
+## IPTorrents protection (2026-12-04)
+
+IPT is ratio/seed-time TRACKED (two H&R warnings after the 2026-12-04
+legacy cleanup deleted superseded IPT torrents). Owner requirements:
+IPT torrents seed FOREVER and are removed ONLY by explicit owner action.
+In place:
+- IPT indexer DISABLED in Prowlarr (no new fetches will target it).
+- All 1,016 IPT torrents carry the qb tag `IPTorrents`. IPT announce
+  URLs never contain "iptorrents" - they rotate mirrors and carry the
+  account passkey as a path segment (`https://<mirror>/<32-hex
+  passkey>/announce`; mirrors seen: localhost.stackoverflow.tech,
+  ssl.empirehost.me, routing.bgp.technology). Detection = passkey scan
+  (domain lists rot); re-verify with a passkey scan before any future
+  bulk torrent deletion.
+- qbm config excludes `IPTorrents` from nohardlinks tagging on all
+  three arr categories (configmap qbit-manage-config) -> IPT torrents
+  never enter the noHL share-limits cleanup group; they fall through to
+  the default group (no limits, seed forever). 13 IPT torrents that had
+  ALREADY been noHL-tagged (library copies deleted by the legacy
+  cleanup, tagged by the 04:45 run before protection existed) were
+  stripped of noHL tags the same day.
+- *arr download clients have removeCompletedDownloads=False (verified
+  2026-12-04) - Radarr/Sonarr never delete torrents from qb.
+- Seerr/Jellyfin/Shoko do not interact with the torrent client at all;
+  no protection needed there.
+- qbm --dry-run is NOT read-only for share_limits cleanup: it still
+  performs the recycle-bin backup/move (only the final delete is
+  skipped) - do not "just dry-run" it casually.
+
 ## Seeding cleanup / garbage collection (qbit_manage CronJob)
 
 Owner intent (2026-10-12): seed forever WHILE content is in the library;
