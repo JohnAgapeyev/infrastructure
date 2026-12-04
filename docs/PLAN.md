@@ -488,11 +488,12 @@ Media tree (apparent sizes):
   (`Show Name/Season 1/Show Name (Year) - S01E01 - ....mkv`), the rest raw
   dumps: `Some.Show.S01..S06.1080p.BluRay.x265-RARBG` (6 separate
   folders), `A Show S01-S07 br 10bit ddp hevc-d3g`, `A Show S08 ...`,
-  `A Show S09 web hevc-d3g`, `Show C S01-S06 web hevc-d3g`,
+  `A Show S09 web hevc-d3g`, `Another Show S01-S06 web hevc-d3g`,
   `A 90s Sitcom (1993) Season 1-11 ...`, `A Classic Sitcom - Complete Collection`.
+  (Release names anonymised; folder counts/structure are what matter.)
 - `/srv/Media/Anime` 1.6 TB, 144 entries, 138 owned `qbittorrent:media`
   (qBittorrent saves anime DIRECTLY here). 104 of 132 folders are flat,
-  release-group-named (`[Erai-raws] AnimeB - 01 ~ 13 [1080p]...`). TVDB-style
+  release-group-named (`[Erai-raws] Example Anime - 01 ~ 13 [1080p]...`). TVDB-style
   parsing fails on these; this is the metadata pain point.
 - `/srv/Media/Porn` empty directory (large dirent), qBittorrent category `porn`,
   Samba share `[porn]`. Carried over unchanged, no arr integration.
@@ -1018,7 +1019,8 @@ hash. Single-season packs are handled automatically.
    VFS ENABLED. Recreate the Jellyfin "Anime" library as Shows with only Shoko
    providers, path `/srv/Media/Anime`. Old Anime library watch state is lost
    (accepted by owner).
-4. Verify: three anime franchises of different shapes show
+4. Verify: three anime franchises of different shapes (multi-season
+   long-running, classic, recent short series) show
    correct titles/episodes/art; a new Sonarr-imported anime appears via Shoko's
    watcher.
 

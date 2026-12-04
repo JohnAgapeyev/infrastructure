@@ -8,7 +8,7 @@ Seerr (http://seerr.lan) -> Radarr/Sonarr -> qBittorrent (category) -> import
 via hardlink (nlink=2 verified) -> library rename to `[tmdbid/tvdbid]` format
 -> Jellyfin library update via Connect -> Seerr "Available".
 
-Test run: a public-domain film via 1337x/YTS -> imported
+Test run: one public-domain film via 1337x/YTS -> imported
 and visible in Jellyfin, then removed. Public-tracker releases score -10000
 (LQ/Obfuscated CFs) as designed; the arr stack still grabs them when manually
 selected or when nothing better exists.
@@ -91,32 +91,61 @@ automatically.
 
 ## Quality / upgrades
 
-Quality bands (recyclarr-synced, 2026-10-12). Band semantics: qualities
-list = ceiling; until_quality (= the *arr cutoff) = what "done" means;
+Quality bands (recyclarr-synced). Band semantics: qualities list =
+ceiling; until_quality (= the *arr cutoff) = what "done" means;
 until_score ("Upgrade Until Custom Format Score") = churn appetite.
 until_score 10000 = "any score improvement is worth a re-download" - that
-manufactured the partial-pack/missingFiles waste; new values cap it.
-HD->UHD Upgrade keeps its legacy name because it predates the band split -
-it IS the remux band.
+manufactured the partial-pack/missingFiles waste; values cap it.
 
-### Library classification (2026-10-13)
+RESTRUCTURE 2026-12-04: the bands SWAPPED semantic roles to match owner
+intent. HD->UHD Upgrade is now the DEFAULT 4K band ("arbitrary movie,
+decent quality, up to 4K encodes, never remux"); UHD Preferred was renamed
+"Max Quality (Remux)" and is the explicit remux/spectacle band (beloved,
+gorgeous, worth-the-disk). LESSON recorded: until_quality only stops
+SEARCHING - allowed-but-higher qualities still upgrade via RSS pushes
+(the old UHD Preferred allowed Remux-2160p above its WEBDL-2160p cutoff
+and leaked ~7T of remuxes Sep-Dec 2026). A band that must not take a
+quality must NOT list it in qualities (ceiling), not just below its
+until_quality.
 
-Radarr 277 movies: 26 on HD->UHD Upgrade (remux band, "deserves the best":
-[curated title list removed]; 22 on 1080p Good Enough (casual + prestige-but-not-spectacle
-+ actively downgraded, see below); 229 on UHD Preferred (default: 4K if
-available, WEBDL cutoff, no remux churn).
+### Library classification (2026-12-04, post-restructure reassignment)
 
-Sonarr 47 series: Anime Archive (finished, upgrades OFF, pack stays whole):
-[anime title list removed]
-TV UHD Preferred (recent/prestige): [7 prestige shows]. TV 1080p Good Enough: the 22
-back-catalog shows [title list removed].
+Reassignment executed via *arr API (movie/series editor bulk PUTs), owner
+sign-off same day. Per-item title lists are deliberately NOT recorded in
+docs - the *arr DBs are the source of truth for per-item assignments.
+
+Radarr 285 movies: 92 on Max Quality (Remux) - the deliberate remux
+collection (the 2026-10-13 "deserves the best" list moved over
+wholesale, plus the kept animation/superhero remuxes per the
+2026-10-13 owner decision, plus 5 owner-picked pending titles); 171 on
+HD->UHD Upgrade (default 4K-encode band; includes 14 owner-demoted
+ex-leaked remuxes whose remux files are legacy cleanup items pending
+deletion + regrab-as-encode); 22 on 1080p Good Enough.
+
+Sonarr 47 series: HD->UHD Upgrade 8 (recent/prestige TV, 4K-encode
+upgrades). Max Quality (Remux) 1 (owner-picked 4K remux band; its 8
+remux-1080p eps are intentional, no UHD source exists so no new
+downloads expected). Anime 9 (ongoing/airing; one moved in from
+1080p Good Enough for anime CF scoring). Anime 4K 1 (flashy/artsy
+pilot use). Anime Archive 9 (finished, pack frozen; two of them carry
+124 remux eps total - owner decided they stay Archive, NOT Anime Remux
+(Special); those eps are legacy cleanup items). Anime Remux (Special):
+unused by design (anime movies / rare key shows, none assigned yet).
+1080p Good Enough 19 (back-catalog TV; one holds 96 legacy remux eps =
+cleanup items).
+
+Historical 2026-10-13 classification (pre-restructure): 26 on HD->UHD
+Upgrade as the remux band, 229 on UHD Preferred as default, 22 Good
+Enough; Sonarr 7 on TV UHD Preferred, 1 anime series on the Anime
+profile with a remux cutoff.
 
 ### Active downgrades (2026-10-13)
 
 13 Good Enough titles holding 45-80G 4K remuxes (756G) were actively
 downgraded: profile -> 1080p Good Enough FIRST, then the 4K library file
 deleted via API, then MoviesSearch queued the 1080p regrab (~20G each).
-[downgraded title list removed] Sequence matters: delete-while-on-a-4K-band would
+Titles deliberately not recorded; the pattern is what matters. Sequence
+matters: delete-while-on-a-4K-band would
 regrab 4K. The old 4K torrent side (still seeding) gets noHL-tagged and
 moved to .qbm-recycle by the nightly run; recycle must be emptied
 (empty_after_x_days: 14) to actually reclaim the ~756G. Animation and
@@ -125,19 +154,26 @@ action spectacle is where 4K earns its size).
 
 | Band (both apps) | Ceiling | Cutoff | until_score | For |
 |---|---|---|---|---|
-| HD->UHD Upgrade | Remux | Remux-2160p | 500 | "deserves the best" |
-| UHD Preferred | Remux | WEBDL-2160p | 100 | "4K if possible, 1080p okay" |
+| HD->UHD Upgrade | Bluray-2160p | WEBDL-2160p | 100 | default: "decent quality, up to 4K encodes, never remux" |
+| Max Quality (Remux) | Remux | Remux (2160p; 1080p in Sonarr anime remux) | 500 | spectacle: "beloved, gorgeous, worth the disk" |
 | 1080p Good Enough | Bluray-1080p (720p floor) | WEBDL-1080p | 100 | "don't care much"; 720p-only releases still import and upgrade if a 1080p ever appears |
 
-Sonarr additionally: Anime (upgrades ON, cutoff Bluray-1080p Remux,
-until_score 100 - ongoing/airing shows; mid-run supersession breaks
-packs, accepted for ongoing shows) and Anime Archive (upgradeAllowed
-FALSE - finished series: best batch once, pack stays whole forever;
-flip a series here when it ends; Sonarr's API requires a valid cutoff
-even with upgrades off, hence the placeholder until_quality).
+Sonarr additionally: Anime (upgrades ON, cutoff WEBDL-1080p, until_score
+100 - ongoing/airing shows, 1080p encodes only; mid-run supersession
+breaks packs, accepted for ongoing shows), Anime Archive (upgradeAllowed
+FALSE - finished series: best batch once, pack stays whole forever; flip
+a series here when it ends; Sonarr's API requires a valid cutoff even
+with upgrades off, hence the placeholder until_quality), Anime 4K
+(2026-12-04: 1080p floor + 4K encodes, WEBDL-2160p cutoff, for flashy
+artsy shows) and Anime Remux (Special) (2026-12-04:
+up to BD remux; anime movies / tiny fraction of key shows; deliberately
+mostly unused).
 
-TRaSH profiles synced daily by recyclarr; owner deviations (x265 not
-penalised, Anime Dual Audio +1000 / Uncensored +500) unchanged.
+TRaSH profiles synced daily by recyclarr (05:30 CronJob, configmap
+recyclarr-config - the configmap is the source of truth; API-side profile
+edits are reverted by the next sync unless declared there); owner
+deviations (x265 not penalised, Anime Dual Audio +1000 / Uncensored +500,
+Remux Tier 01/02 +1900/+1850 on Anime Remux (Special)) unchanged.
 
 ## Seeding cleanup / garbage collection (qbit_manage CronJob)
 
@@ -146,7 +182,7 @@ remove the torrent when its payload is no longer hardlinked into a
 library (quality-rejected / superseded / library-deleted). NOT
 age/ratio-based. The oracle for "in my library" is the HARDLINK (*arr
 imports hardlink; payload files with st_nlink >= 2 ARE the library file
-- verified inode-identical on a library episode and another library episode).
+- verified inode-identical on two spot-checked library episodes).
 
 Ongoing GC is `apps/media/qbit-manage/` (bobokun/qbit_manage v4.13.0,
 CronJob 04:45 daily, dry-run toggle in its configmap):
@@ -178,8 +214,8 @@ missingFiles errored-entry sweep (87 entries at last run) and per-file
 partial-pack reporting; run manually when desired.
 
 Second dry run (2026-10-12, config as committed): Movies 103/353, TV
-56/308, anime-sonarr 176/706 noHL; total 335. [spot-checks: superseded releases tagged]; library-linked
-files not.
+56/308, anime-sonarr 176/706 noHL; total 335. Spot-checks: three
+superseded releases tagged; library-linked files not.
 
 Live run 2026-10-12 (owner-approved): 336 tagged; 24 cleaned up (the
 multi-year-seeded leftovers - qbm 4.13.0 parses time expressions as
